@@ -11,9 +11,11 @@ scripts`, `pytest tests/ -q`, then `python scripts/build_release_artifacts.py
 Pins live in `requirements_test.txt` and `requirements_core.txt`. The Home Assistant test
 harness is `pytest-homeassistant`, published from `home-assistant/core` with the same
 version number as the core release it pins. The harness pin, the `homeassistant` pin and
-the version literal the CI job asserts must all name the same version and move in one
+the version literal the CI job checks must all name the same version and move in one
 change; the harness also pins `pytest` and its plugins, so none of those are pinned here.
-The assert stays a literal so a bump that moves only one of the pins fails the job.
+The version stays a literal so a bump that moves only one of the pins fails the job. The
+same step fails on Python older than 3.14.2, the floor that core 2026.12 requires
+(`REQUIRED_PYTHON_VER` in `homeassistant/const.py`), and the harness needs it too.
 `pytest.ini` carries the settings the harness README asks for, including `-p no:respx`,
 which keeps the respx pytest plugin from importing httpx before core installs its alias.
 Home Assistant imports `fcntl`, so on Windows the suite runs under WSL.
