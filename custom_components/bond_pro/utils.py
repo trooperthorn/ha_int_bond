@@ -214,6 +214,7 @@ class BondGroup(BondDevice):
     """
 
     is_group = True
+    _group_api: BondGroupApi | None = None
 
     @property
     def topic(self) -> str:
@@ -221,8 +222,10 @@ class BondGroup(BondDevice):
         return f"groups/{self.device_id}/state"
 
     def api(self, bond: Bond) -> Bond | BondGroupApi:
-        """Route calls to the group endpoints."""
-        return BondGroupApi(bond)
+        """Route calls to the group endpoints (wrapper built once)."""
+        if self._group_api is None:
+            self._group_api = BondGroupApi(bond)
+        return self._group_api
 
     @property
     def type(self) -> str:

@@ -366,7 +366,7 @@ class BondButtonEntity(BondEntity, ButtonEntity):
             action = Action(key, argument)
         else:
             action = Action(key)
-        await self._bond.action(self._device_id, action)
+        await self._async_action(action)
 
     def _apply_state(self) -> None:
         """Buttons are stateless."""
@@ -384,7 +384,8 @@ class BondClearFaultsButton(BondHubEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Send the clear; the bridge applies it asynchronously."""
-        await self._bond.clear_faults()
+        await self._async_call("clear_faults", self._bond.clear_faults())
+        # The clear is applied asynchronously, so refetch rather than patch.
         await self.coordinator.async_request_refresh()
 
 
@@ -400,7 +401,7 @@ class BondRebootButton(BondHubEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Reboot the bridge; BPUP and polling recover on their own."""
-        await self._bond.reboot()
+        await self._async_call("reboot", self._bond.reboot())
 
 
 # Seconds of identify animation per press (the bridge allows 0-30).
@@ -419,4 +420,4 @@ class BondIdentifyButton(BondHubEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Start the animation."""
-        await self._bond.set_indicate(IDENTIFY_SECONDS)
+        await self._async_call("set_indicate", self._bond.set_indicate(IDENTIFY_SECONDS))

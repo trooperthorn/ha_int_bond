@@ -6,7 +6,6 @@ import logging
 import math
 from typing import Any
 
-from aiohttp.client_exceptions import ClientResponseError
 from homeassistant.components.fan import (
     DIRECTION_FORWARD,
     DIRECTION_REVERSE,
@@ -14,7 +13,6 @@ from homeassistant.components.fan import (
     FanEntityFeature,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.percentage import (
     percentage_to_ranged_value,
@@ -119,19 +117,11 @@ class BondFan(BondEntity, FanEntity):
         bond_speed = math.ceil(
             percentage_to_ranged_value(self._speed_range, percentage)
         )
-        await self._bond.action(self._device_id, Action.set_speed(bond_speed))
+        await self._async_action(Action.set_speed(bond_speed))
 
     async def async_set_power_belief(self, power_state: bool) -> None:
         """Set the believed state to on or off."""
-        try:
-            await self._bond.action(
-                self._device_id, Action.set_power_state_belief(power_state)
-            )
-        except ClientResponseError as ex:
-            raise HomeAssistantError(
-                "The bond API returned an error calling set_power_state_belief for"
-                f" {self.entity_id}.  Code: {ex.status}  Message: {ex.message}"
-            ) from ex
+        await self._async_action(Action.set_power_state_belief(power_state))
 
     async def async_set_speed_belief(self, speed: int) -> None:
         """Set the believed speed for the fan."""
@@ -143,15 +133,7 @@ class BondFan(BondEntity, FanEntity):
         await self.async_set_power_belief(True)
 
         bond_speed = math.ceil(percentage_to_ranged_value(self._speed_range, speed))
-        try:
-            await self._bond.action(
-                self._device_id, Action.set_speed_belief(bond_speed)
-            )
-        except ClientResponseError as ex:
-            raise HomeAssistantError(
-                "The bond API returned an error calling set_speed_belief for"
-                f" {self.entity_id}.  Code: {ex.status}  Message: {ex.message}"
-            ) from ex
+        await self._async_action(Action.set_speed_belief(bond_speed))
 
     async def async_turn_on(
         self,
@@ -167,21 +149,21 @@ class BondFan(BondEntity, FanEntity):
         elif percentage is not None:
             await self.async_set_percentage(percentage)
         else:
-            await self._bond.action(self._device_id, Action.turn_on())
+            await self._async_action(Action.turn_on())
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         """Set the preset mode of the fan."""
-        await self._bond.action(self._device_id, Action(Action.BREEZE_ON))
+        await self._async_action(Action(Action.BREEZE_ON))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the fan off."""
         if self.preset_mode == PRESET_MODE_BREEZE:
-            await self._bond.action(self._device_id, Action(Action.BREEZE_OFF))
-        await self._bond.action(self._device_id, Action.turn_off())
+            await self._async_action(Action(Action.BREEZE_OFF))
+        await self._async_action(Action.turn_off())
 
     async def async_set_direction(self, direction: str) -> None:
         """Set fan rotation direction."""
         bond_direction = (
             Direction.REVERSE if direction == DIRECTION_REVERSE else Direction.FORWARD
         )
-        await self._bond.action(self._device_id, Action.set_direction(bond_direction))
+        await self._async_action(Action.set_direction(bond_direction))

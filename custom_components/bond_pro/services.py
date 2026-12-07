@@ -147,6 +147,8 @@ def _async_get_entry(hass: HomeAssistant, call: ServiceCall) -> BondConfigEntry:
         )
     if len(loaded) == 1:
         return loaded[0]
+    if not loaded:
+        raise ServiceValidationError("No Bond hub is loaded")
     raise ServiceValidationError(
         "Multiple Bond hubs are configured; pass config_entry_id"
     )
@@ -154,9 +156,7 @@ def _async_get_entry(hass: HomeAssistant, call: ServiceCall) -> BondConfigEntry:
 
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
-    """Register Bond Pro hub-level services."""
-    if hass.services.has_service(DOMAIN, SERVICE_RF_SCAN):
-        return
+    """Register Bond Pro hub-level and entity services (from async_setup)."""
 
     async def _async_rf_scan(call: ServiceCall) -> ServiceResponse:
         """Return an RF noise scan from the bridge."""
