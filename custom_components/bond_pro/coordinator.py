@@ -12,6 +12,7 @@ Two coordinators replace the upstream integration's per-entity timers:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from http import HTTPStatus
@@ -152,20 +153,31 @@ class BondTelemetryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self.supports("faults")
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch bridge telemetry."""
+        """Fetch bridge telemetry; the endpoints are independent, so in parallel."""
+        fetches: dict[str, Callable[[], Awaitable[dict]]] = {
+            "version": self.bond.version,
+            "wifi": self.bond.wifi_sta,
+        }
+        if self.hub.is_bridge:
+            fetches["bridge"] = self.bond.bridge
+        fetches.update(self._optional)
+        results = await asyncio.gather(
+            *(fetch() for fetch in fetches.values()), return_exceptions=True
+        )
         data: dict[str, Any] = {}
-        try:
-            data["version"] = await self.bond.version()
-            data["wifi"] = await self.bond.wifi_sta()
-            if self.hub.is_bridge:
-                data["bridge"] = await self.bond.bridge()
-            for key, fetch in list(self._optional.items()):
-                try:
-                    data[key] = await fetch()
-                except ClientResponseError as err:
-                    if err.status != HTTPStatus.NOT_FOUND:
-                        raise
-                    del self._optional[key]
-        except (ClientError, TimeoutError, OSError) as err:
-            raise UpdateFailed(f"Unable to fetch bridge telemetry: {err}") from err
+        for key, result in zip(fetches, results, strict=True):
+            if not isinstance(result, BaseException):
+                data[key] = result
+            elif (
+                key in self._optional
+                and isinstance(result, ClientResponseError)
+                and result.status == HTTPStatus.NOT_FOUND
+            ):
+                del self._optional[key]
+            elif isinstance(result, (ClientError, TimeoutError, OSError)):
+                raise UpdateFailed(
+                    f"Unable to fetch bridge telemetry: {result}"
+                ) from result
+            else:
+                raise result
         return data

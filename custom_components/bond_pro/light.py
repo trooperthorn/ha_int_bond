@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from aiohttp.client_exceptions import ClientResponseError
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
@@ -98,28 +97,13 @@ class BondBaseLight(BondEntity, LightEntity):
         if brightness == 0:
             await self.async_set_power_belief(False)
             return
-        try:
-            await self._bond.action(
-                self._device_id,
-                Action.set_brightness_belief(round((brightness * 100) / 255)),
-            )
-        except ClientResponseError as ex:
-            raise HomeAssistantError(
-                "The bond API returned an error calling set_brightness_belief for"
-                f" {self.entity_id}.  Code: {ex.status}  Message: {ex.message}"
-            ) from ex
+        await self._async_action(
+            Action.set_brightness_belief(round((brightness * 100) / 255))
+        )
 
     async def async_set_power_belief(self, power_state: bool) -> None:
         """Set the belief state of the light."""
-        try:
-            await self._bond.action(
-                self._device_id, Action.set_light_state_belief(power_state)
-            )
-        except ClientResponseError as ex:
-            raise HomeAssistantError(
-                "The bond API returned an error calling set_light_state_belief for"
-                f" {self.entity_id}.  Code: {ex.status}  Message: {ex.message}"
-            ) from ex
+        await self._async_action(Action.set_light_state_belief(power_state))
 
 
 class BondLight(BondBaseLight, BondEntity, LightEntity):
@@ -162,26 +146,24 @@ class BondLight(BondBaseLight, BondEntity, LightEntity):
         basic_on = True
 
         if brightness := kwargs.get(ATTR_BRIGHTNESS):
-            await self._bond.action(
-                self._device_id,
-                Action.set_brightness(round((brightness * 100) / 255)),
+            await self._async_action(
+                Action.set_brightness(round((brightness * 100) / 255))
             )
             basic_on = False
 
         if color_temp := kwargs.get(ATTR_COLOR_TEMP_KELVIN):
-            await self._bond.action(
-                self._device_id,
-                # API resolution is 100K
-                Action.set_color_temperature(round(color_temp, -2)),
+            # API resolution is 100K
+            await self._async_action(
+                Action.set_color_temperature(round(color_temp, -2))
             )
             basic_on = False
 
         if basic_on:
-            await self._bond.action(self._device_id, Action.turn_light_on())
+            await self._async_action(Action.turn_light_on())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light."""
-        await self._bond.action(self._device_id, Action.turn_light_off())
+        await self._async_action(Action.turn_light_off())
 
 
 class BondDownLight(BondBaseLight, BondEntity, LightEntity):
@@ -193,11 +175,11 @@ class BondDownLight(BondBaseLight, BondEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on the light."""
-        await self._bond.action(self._device_id, Action(Action.TURN_DOWN_LIGHT_ON))
+        await self._async_action(Action(Action.TURN_DOWN_LIGHT_ON))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light."""
-        await self._bond.action(self._device_id, Action(Action.TURN_DOWN_LIGHT_OFF))
+        await self._async_action(Action(Action.TURN_DOWN_LIGHT_OFF))
 
 
 class BondUpLight(BondBaseLight, BondEntity, LightEntity):
@@ -209,11 +191,11 @@ class BondUpLight(BondBaseLight, BondEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on the light."""
-        await self._bond.action(self._device_id, Action(Action.TURN_UP_LIGHT_ON))
+        await self._async_action(Action(Action.TURN_UP_LIGHT_ON))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light."""
-        await self._bond.action(self._device_id, Action(Action.TURN_UP_LIGHT_OFF))
+        await self._async_action(Action(Action.TURN_UP_LIGHT_OFF))
 
 
 class BondFireplace(BondEntity, LightEntity):
@@ -233,13 +215,13 @@ class BondFireplace(BondEntity, LightEntity):
         """Turn the fireplace on."""
         if brightness := kwargs.get(ATTR_BRIGHTNESS):
             flame = round((brightness * 100) / 255)
-            await self._bond.action(self._device_id, Action.set_flame(flame))
+            await self._async_action(Action.set_flame(flame))
         else:
-            await self._bond.action(self._device_id, Action.turn_on())
+            await self._async_action(Action.turn_on())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the fireplace off."""
-        await self._bond.action(self._device_id, Action.turn_off())
+        await self._async_action(Action.turn_off())
 
     async def async_set_brightness_belief(self, brightness: int) -> None:
         """Set the belief state of the flame."""
@@ -248,28 +230,13 @@ class BondFireplace(BondEntity, LightEntity):
         if brightness == 0:
             await self.async_set_power_belief(False)
             return
-        try:
-            await self._bond.action(
-                self._device_id,
-                Action.set_brightness_belief(round((brightness * 100) / 255)),
-            )
-        except ClientResponseError as ex:
-            raise HomeAssistantError(
-                "The bond API returned an error calling set_brightness_belief for"
-                f" {self.entity_id}.  Code: {ex.status}  Message: {ex.message}"
-            ) from ex
+        await self._async_action(
+            Action.set_brightness_belief(round((brightness * 100) / 255))
+        )
 
     async def async_set_power_belief(self, power_state: bool) -> None:
         """Set the belief state of the fireplace."""
-        try:
-            await self._bond.action(
-                self._device_id, Action.set_power_state_belief(power_state)
-            )
-        except ClientResponseError as ex:
-            raise HomeAssistantError(
-                "The bond API returned an error calling set_power_state_belief for"
-                f" {self.entity_id}.  Code: {ex.status}  Message: {ex.message}"
-            ) from ex
+        await self._async_action(Action.set_power_state_belief(power_state))
 
 
 class BondBlueLight(BondHubEntity, LightEntity):
@@ -306,11 +273,14 @@ class BondBlueLight(BondHubEntity, LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Set the ring light brightness."""
-        brightness = kwargs.get(ATTR_BRIGHTNESS, 255)
-        await self._bond.set_bluelight_brightness(brightness)
-        await self.coordinator.async_request_refresh()
+        await self._async_set_bluelight(kwargs.get(ATTR_BRIGHTNESS, 255))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the ring light off."""
-        await self._bond.set_bluelight_brightness(0)
-        await self.coordinator.async_request_refresh()
+        await self._async_set_bluelight(0)
+
+    async def _async_set_bluelight(self, brightness: int) -> None:
+        await self._async_call(
+            "set_bluelight_brightness", self._bond.set_bluelight_brightness(brightness)
+        )
+        self._async_patch_telemetry("bridge", {"bluelight": brightness})
