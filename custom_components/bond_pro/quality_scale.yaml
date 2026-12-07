@@ -2,7 +2,7 @@ rules:
   # Bronze
   action-setup:
     status: done
-    comment: Hub services registered in async_setup_services; entity services per platform.
+    comment: Hub and entity services registered once from async_setup via async_setup_services.
   appropriate-polling:
     status: done
     comment: BPUP push primary; single hub-level fallback coordinator (30s down / 5min alive).

@@ -45,4 +45,4 @@ class BondScene(BondHubEntity, Scene):
 
     async def async_activate(self, **kwargs: Any) -> None:
         """Run the scene."""
-        await self._bond.run_scene(self._scene_id)
+        await self._async_call("run_scene", self._bond.run_scene(self._scene_id))

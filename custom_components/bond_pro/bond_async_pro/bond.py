@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import random
 import uuid
 from collections.abc import Callable
@@ -19,6 +20,9 @@ from .action import Action
 from .bond_type import BondType
 from .requestor_uuid import RequestorUUID
 
+# Requests in flight to one bridge; see docs/protocol.md "Request concurrency".
+MAX_CONCURRENT_REQUESTS = 6
+
 
 class Bond:
     """Bond API."""
@@ -31,8 +35,13 @@ class Bond:
         *,
         session: ClientSession | None = None,
         timeout: ClientTimeout | None = None,
+        max_concurrent: int = MAX_CONCURRENT_REQUESTS,
     ):
-        """Initialize Bond with provided host and token."""
+        """Initialize Bond with provided host and token.
+
+        Every request, from any caller, shares one semaphore so the bridge
+        never sees more than ``max_concurrent`` requests in flight.
+        """
         if not requestor_uuid.is_allowed():
             raise ValueError(
                 f"Requestor UUID {requestor_uuid} is not allowed. Please use a "
@@ -44,6 +53,7 @@ class Bond:
         self._token = token
         self._timeout = timeout
         self._session = session
+        self._limit = asyncio.Semaphore(max_concurrent)
 
     async def version(self) -> dict:
         """Return the version of Bond reported by API."""
@@ -293,10 +303,13 @@ class Bond:
             for key in json
             if not key.startswith("_") and isinstance(json[key], dict)
         ]
-        return {
-            sked_id: await self.__get(f"/v2/{kind}/{owner_id}/skeds/{sked_id}")
-            for sked_id in sked_ids
-        }
+        skeds = await asyncio.gather(
+            *(
+                self.__get(f"/v2/{kind}/{owner_id}/skeds/{sked_id}")
+                for sked_id in sked_ids
+            )
+        )
+        return dict(zip(sked_ids, skeds, strict=True))
 
     async def create_sked(self, kind: str, owner_id: str, sked: dict) -> dict:
         """Create a sked; returns {"_id": ...}."""
@@ -432,6 +445,12 @@ class Bond:
 
     async def __call(
         self, handler: Callable[[ClientSession], Any], idempotent: bool = False
+    ):
+        async with self._limit:
+            return await self.__call_unlimited(handler, idempotent)
+
+    async def __call_unlimited(
+        self, handler: Callable[[ClientSession], Any], idempotent: bool
     ):
         if not self._session:
             async with ClientSession() as request_session:
