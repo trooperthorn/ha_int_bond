@@ -65,3 +65,20 @@ same post says that setting `suggested_area` in a `DeviceInfo` is still supporte
 Rejected: passing every value to the `DeviceInfo` constructor to avoid the pattern, because
 a `None` model or version would then clear the value on an existing device, where an unset
 field leaves it unchanged.
+
+## 2026-12-06, the HACS action still ignores `brands`
+
+The Marketplace catalog wants the HACS action to pass with no `ignore` (contributors docs,
+`marketplace/guides/catalog.md`). Its `brands` check passes when the integration ships
+`custom_components/bond_pro/brand/icon.png`, which Home Assistant reads since 2026.3, or
+when the domain is listed in `home-assistant/brands`. Neither is true, and the icon is
+artwork for the owner to supply: the docs forbid Home Assistant branded images, and nothing
+in this repository can stand in for one. The ignore stays until a 256 by 256 pixel
+`brand/icon.png` lands, with an optional 512 by 512 `icon@2x.png`.
+
+The `license` ignore on branches other than `main` is gone. That check reads the
+repository's license from the GitHub API, which reports Apache-2.0 whichever branch runs
+it, and the `main` runs already pass it.
+
+Rejected: drawing a placeholder icon, which the Marketplace would show as the face of the
+integration.

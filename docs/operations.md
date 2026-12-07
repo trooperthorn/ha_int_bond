@@ -70,8 +70,10 @@ enforced for administrators, no force pushes, no deletions, and no required appr
 
 ### HACS brands check
 
-This repository is not listed in `home-assistant/brands`, so the HACS action runs with
-that check ignored. Listing the brand upstream would let the ignore be removed.
+The HACS action runs with its `brands` check ignored, because the integration ships no
+`brand/icon.png` and the domain is not listed in `home-assistant/brands`. A 256 by 256
+pixel `custom_components/bond_pro/brand/icon.png` lets the ignore go; the Marketplace
+catalog accepts no ignored checks. See `decisions.md`.
 
 ## Line endings
 

@@ -1,17 +1,17 @@
 # Bond Pro for Home Assistant
 
-A modernized rework of the Home Assistant [Bond](https://www.home-assistant.io/integrations/bond) integration, built and verified against a live Bond Bridge BD-1000 (fw v4.32.7). It targets — and in several areas exceeds — the requirements of the Home Assistant quality scale's Platinum tier (the core integration is unrated/grandfathered).
+A modernized rework of the Home Assistant [Bond](https://www.home-assistant.io/integrations/bond) integration, built and verified against a live Bond Bridge BD-1000 (fw v4.32.7). It targets, and in several areas exceeds, the requirements of the Home Assistant quality scale's Platinum tier (the core integration is unrated/grandfathered).
 
 Runs alongside or instead of the core `bond` integration under its own domain, `bond_pro`.
 
 ## What it adds over the core integration
 
 ### Reliability
-- **Reauth flow** — an invalidated token triggers Home Assistant's reauth UI instead of silently killing the entry (core returns `False` on a 401).
-- **Reconfigure flow** — change host/token without deleting the entry.
-- **Self-healing BPUP push** — the forked [`bond-async`](https://github.com/trooperthorn/bond-async) reconnects the UDP push channel with jittered backoff and sends keep-alives every 30 s (core's client never reconnects and keeps alive at exactly the bridge's 60 s session timeout).
-- **One fallback poller per hub** — a single `DataUpdateCoordinator` sweeps device state (30 s while push is down, 5 min as a drift check) instead of one timer per entity (~20 timers on an 8-device bridge).
-- **Per-request HTTP headers** — fixes a shared-mutable-header race in upstream `bond-async` that could mis-tag `BOND-UUID` message IDs across concurrent requests.
+- **Reauth flow**: an invalidated token triggers Home Assistant's reauth UI instead of silently killing the entry (core returns `False` on a 401).
+- **Reconfigure flow**: change host/token without deleting the entry.
+- **Self-healing BPUP push**: the forked [`bond-async`](https://github.com/trooperthorn/bond-async) reconnects the UDP push channel with jittered backoff and sends keep-alives every 30 s (core's client never reconnects and keeps alive at exactly the bridge's 60 s session timeout).
+- **One fallback poller per hub**: a single `DataUpdateCoordinator` sweeps device state (30 s while push is down, 5 min as a drift check) instead of one timer per entity (~20 timers on an 8-device bridge).
+- **Per-request HTTP headers**: fixes a shared-mutable-header race in upstream `bond-async` that could mis-tag `BOND-UUID` message IDs across concurrent requests.
 
 ### New entities
 | Entity | Source | Notes |
@@ -37,12 +37,12 @@ Runs alongside or instead of the core `bond` integration under its own domain, `
 | Heat | `SetHeat`, `IncreaseHeat`, `DecreaseHeat`, `HeatPresetNext`/`Prev` | Heat number (0 turns off) and step/preset buttons |
 
 ### New actions (services)
-- `bond_pro.rf_scan` — returns the bridge's RF noise scan (`freq_khz`/`rssi` pairs across all supported bands) as response data. Useful for diagnosing flaky RF devices.
-- `bond_pro.transmit_command` — transmits a stored command's raw RF signal directly.
-- `bond_pro.list_skeds`, `create_sked`, `update_sked`, `delete_sked` — manage the bridge's own schedules for a device, group, scene or channel (`mark` + `seconds` offset + `days_of_week`). `list_skeds` and `create_sked` return response data.
-- `bond_pro.reload_device` — rebuilds a templated device's default command table (overwrites command customisations).
-- `bond_pro.channel_action` — runs an action on a Mate Pro / Sidekick Blue channel.
-- The core tracked-state services (`set_fan_speed_tracked_state`, `set_switch_power_tracked_state`, `set_light_power_tracked_state`, `set_light_brightness_tracked_state`) are kept as-is. The deprecated light services (`start_increasing_brightness`, `start_decreasing_brightness`, `stop`) are dropped — the equivalent buttons remain.
+- `bond_pro.rf_scan`: returns the bridge's RF noise scan (`freq_khz`/`rssi` pairs across all supported bands) as response data. Useful for diagnosing flaky RF devices.
+- `bond_pro.transmit_command`: transmits a stored command's raw RF signal directly.
+- `bond_pro.list_skeds`, `create_sked`, `update_sked`, `delete_sked`: manage the bridge's own schedules for a device, group, scene or channel (`mark` + `seconds` offset + `days_of_week`). `list_skeds` and `create_sked` return response data.
+- `bond_pro.reload_device`: rebuilds a templated device's default command table (overwrites command customisations).
+- `bond_pro.channel_action`: runs an action on a Mate Pro / Sidekick Blue channel.
+- The core tracked-state services (`set_fan_speed_tracked_state`, `set_switch_power_tracked_state`, `set_light_power_tracked_state`, `set_light_brightness_tracked_state`) are kept as-is. The deprecated light services (`start_increasing_brightness`, `start_decreasing_brightness`, `stop`) are dropped; the equivalent buttons remain.
 
 ### Modernization
 - `has_entity_name` naming, entity translations, icon translations.
@@ -52,25 +52,33 @@ Runs alongside or instead of the core `bond` integration under its own domain, `
 
 ## Installation
 
-### HACS (custom repository)
-1. HACS → Integrations → ⋮ → Custom repositories → add `https://github.com/trooperthorn/ha_int_bond` as type *Integration*.
-2. Install **Bond Pro**, restart Home Assistant.
-3. Settings → Devices & Services → Add integration → **Bond Pro**. Bridges on the LAN are also discovered automatically (DHCP/zeroconf).
+Requires Home Assistant 2026.12.0 or later.
+
+<!-- ha-marketplace:exclude-start -->
+### Marketplace
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=trooperthorn&repository=ha_int_bond&category=integration)
+
+1. Open the link above. The Marketplace (Settings → Marketplace) offers to add this repository as a custom repository, which needs a GitHub connection.
+2. Install **Bond Pro**. A first install loads without a restart; an update asks for one.
+
+### Manual
+Copy `custom_components/bond_pro` into your `config/custom_components/`, then restart Home Assistant. No pip requirements: the forked `bond-async` library is vendored inside the component as `bond_async_pro` (the Home Assistant container ships upstream `bond-async==0.2.1` for the core integration, which would otherwise shadow the fork and break setup with `'Bond' object has no attribute 'wifi_sta'`). The fork's source of truth is [trooperthorn/bond-async@pro](https://github.com/trooperthorn/bond-async/tree/pro); re-vendor by copying its `bond_async/` package over `custom_components/bond_pro/bond_async_pro/`.
+<!-- ha-marketplace:exclude-end -->
+
+### Setup
+Settings → Devices & Services → Add integration → **Bond Pro**. Bridges on the LAN are also discovered automatically (DHCP/zeroconf).
 
 ### Token
 The local token is in the Bond app under your bridge → Settings → *Local API*, or is fetched automatically if the bridge was power-cycled in the last 10 minutes (the config flow tries this first).
-
-### Manual
-Copy `custom_components/bond_pro` into your `config/custom_components/`. No pip requirements: the forked `bond-async` library is vendored inside the component as `bond_async_pro` (the Home Assistant container ships upstream `bond-async==0.2.1` for the core integration, which would otherwise shadow the fork and break setup with `'Bond' object has no attribute 'wifi_sta'`). The fork's source of truth is [trooperthorn/bond-async@pro](https://github.com/trooperthorn/bond-async/tree/pro); re-vendor by copying its `bond_async/` package over `custom_components/bond_pro/bond_async_pro/`.
 
 ## Blueprints
 
 Import from `blueprints/automation/bond_pro/`:
 
-- **Storm guard** — weather turns stormy → fans off, covers closed, phone notified to shut windows.
-- **Solar-aware comfort** — boost ceiling fans while solar production exceeds a threshold; settle back on deficit.
-- **Seasonal fan direction** — forward in summer, reverse in winter (needs the Season integration).
-- **Evening switch schedule** — sunset-to-time schedule for an RF outlet (e.g. holiday lights), date-window gated.
+- **Storm guard**: weather turns stormy → fans off, covers closed, phone notified to shut windows.
+- **Solar-aware comfort**: boost ceiling fans while solar production exceeds a threshold; settle back on deficit.
+- **Seasonal fan direction**: forward in summer, reverse in winter (needs the Season integration).
+- **Evening switch schedule**: sunset-to-time schedule for an RF outlet (e.g. holiday lights), date-window gated.
 
 ## Development
 
@@ -80,7 +88,7 @@ pip install -r requirements_core.txt
 pytest
 ```
 
-The test suite (41 tests) runs on Linux; on Windows run it under WSL, because Home Assistant imports `fcntl`. The harness is `pytest-homeassistant`, pinned to the same version as `homeassistant`; see [docs/operations.md](docs/operations.md).
+The test suite (58 tests) runs on Linux; on Windows run it under WSL, because Home Assistant imports `fcntl`. The harness is `pytest-homeassistant`, pinned to the same version as `homeassistant`; see [docs/operations.md](docs/operations.md).
 
 See [docs/README.md](docs/README.md) for protocol- and wire-level facts behind the code.
 
