@@ -56,9 +56,9 @@ class BondFlameNumber(BondEntity, NumberEntity):
         """Set the flame level."""
         flame = round(value)
         if flame == 0:
-            await self._bond.action(self._device_id, Action.turn_off())
+            await self._async_action(Action.turn_off())
             return
-        await self._bond.action(self._device_id, Action.set_flame(flame))
+        await self._async_action(Action.set_flame(flame))
 
 
 class BondHeatNumber(BondEntity, NumberEntity):
@@ -89,6 +89,6 @@ class BondHeatNumber(BondEntity, NumberEntity):
         """Set the heat level (SetHeat also turns power on)."""
         heat = round(value)
         if heat == 0:
-            await self._bond.action(self._device_id, Action.turn_off())
+            await self._async_action(Action.turn_off())
             return
-        await self._bond.action(self._device_id, Action(Action.SET_HEAT, heat))
+        await self._async_action(Action(Action.SET_HEAT, heat))

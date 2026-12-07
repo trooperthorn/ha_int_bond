@@ -16,13 +16,15 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity import SLOW_UPDATE_WARNING
+from homeassistant.helpers.typing import ConfigType
 
 from .bond_async_pro import Bond, BPUPSubscriptions, RequestorUUID, start_bpup
-from .const import BRIDGE_MAKE, DOMAIN
+from .const import DOMAIN
 from .coordinator import BondFallbackCoordinator, BondTelemetryCoordinator
+from .entity import hub_device_info
 from .models import BondData
 from .services import async_setup_services
 from .utils import BondHub
@@ -43,6 +45,14 @@ _API_TIMEOUT = SLOW_UPDATE_WARNING - 1
 _LOGGER = logging.getLogger(__name__)
 
 type BondConfigEntry = ConfigEntry[BondData]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register hub and entity services once, independent of config entries."""
+    async_setup_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BondConfigEntry) -> bool:
@@ -84,18 +94,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BondConfigEntry) -> bool
         hass.config_entries.async_update_entry(entry, unique_id=hub.bond_id)
 
     assert hub.bond_id is not None
-    hub_name = hub.name or hub.bond_id
-    device_registry = dr.async_get(hass)
-    hub_device_entry = device_registry.async_get_or_create(
-        config_entry_id=config_entry_id,
-        identifiers={(DOMAIN, hub.bond_id)},
-        manufacturer=BRIDGE_MAKE,
-        name=hub_name,
-        model=hub.target,
-        sw_version=hub.fw_ver,
-        hw_version=hub.mcu_ver,
-        suggested_area=hub.location,
-        configuration_url=f"http://{host}",
+    # Same DeviceInfo the hub entities report, so the registry entry is not
+    # rewritten with different values once they are added.
+    hub_device_entry = dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry_id, **hub_device_info(hub)
     )
 
     fallback = BondFallbackCoordinator(hass, entry, hub, bpup_subs)
@@ -110,8 +112,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: BondConfigEntry) -> bool
     entry.runtime_data = BondData(
         hub, hub_device_entry.id, bpup_subs, fallback, telemetry
     )
-
-    async_setup_services(hass)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

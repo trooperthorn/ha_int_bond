@@ -4,18 +4,36 @@ from __future__ import annotations
 
 import logging
 from abc import abstractmethod
+from collections.abc import Awaitable
+from typing import Any
 
-from aiohttp import ClientError
+from aiohttp import ClientError, ClientResponseError
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .bond_async_pro import Action
 from .const import DOMAIN
 from .coordinator import BondFallbackCoordinator, BondTelemetryCoordinator
 from .models import BondData
 from .utils import BondDevice, BondHub
 
 _LOGGER = logging.getLogger(__name__)
+
+
+async def async_bond_call[T](entity_id: str | None, what: str, call: Awaitable[T]) -> T:
+    """Await a Bond API call, turning transport errors into HomeAssistantError."""
+    try:
+        return await call
+    except ClientResponseError as ex:
+        raise HomeAssistantError(
+            f"Bond API call {what} failed for {entity_id}: {ex.status} {ex.message}"
+        ) from ex
+    except (ClientError, TimeoutError, OSError) as ex:
+        raise HomeAssistantError(
+            f"Bond API call {what} failed for {entity_id}: {ex!r}"
+        ) from ex
 
 
 def hub_device_info(hub: BondHub) -> DeviceInfo:
@@ -103,7 +121,16 @@ class BondEntity(CoordinatorEntity[BondFallbackCoordinator]):
         self._attr_assumed_state = hub.is_bridge and not device.trust_state
         self._attr_device_info = bond_device_info(hub, device, data.hub_device_id)
         self._attr_available = True
+        # The state dict this entity last rendered; lets a fallback sweep that
+        # found nothing new skip the state write.
+        self._applied_state: dict = device.state
         self._apply_state()
+
+    async def _async_action(self, action: Action) -> None:
+        """Send an action to this device or group."""
+        await async_bond_call(
+            self.entity_id, action.name, self._bond.action(self._device_id, action)
+        )
 
     async def async_update(self) -> None:
         """Perform a manual update from API (homeassistant.update_entity)."""
@@ -126,6 +153,9 @@ class BondEntity(CoordinatorEntity[BondFallbackCoordinator]):
             if self._attr_available:
                 _LOGGER.warning("Entity %s has become unavailable", self.entity_id)
             self._attr_available = False
+        elif state == self._applied_state and self._attr_available:
+            # Drift check found what push already delivered: nothing to write.
+            return
         else:
             self._async_state_callback(state)
         super()._handle_coordinator_update()
@@ -145,31 +175,26 @@ class BondEntity(CoordinatorEntity[BondFallbackCoordinator]):
         if not self._attr_available:
             _LOGGER.info("Entity %s has come back", self.entity_id)
         self._attr_available = True
-        _LOGGER.debug(
-            "Device state for %s (%s) is:\n%s", self.name, self.entity_id, state
-        )
+        _LOGGER.debug("Device state for %s is: %s", self.entity_id, state)
         self._device.state = state
+        self._applied_state = state
         self._apply_state()
 
     @callback
     def _async_bpup_callback(self, json_msg: dict) -> None:
-        """Process a state change from BPUP."""
-        topic = json_msg["t"]
-        if topic != self._device.topic:
-            return
-
+        """Process a state change from BPUP (already routed by topic)."""
         self._async_state_callback(json_msg["b"])
         self.async_write_ha_state()
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to BPUP on add."""
         await super().async_added_to_hass()
-        self._bpup_subs.subscribe(self._device_id, self._async_bpup_callback)
+        self._bpup_subs.subscribe(self._device.topic, self._async_bpup_callback)
 
     async def async_will_remove_from_hass(self) -> None:
         """Unsubscribe from BPUP data on remove."""
         await super().async_will_remove_from_hass()
-        self._bpup_subs.unsubscribe(self._device_id, self._async_bpup_callback)
+        self._bpup_subs.unsubscribe(self._device.topic, self._async_bpup_callback)
 
 
 class BondHubEntity(CoordinatorEntity[BondTelemetryCoordinator]):
@@ -184,3 +209,14 @@ class BondHubEntity(CoordinatorEntity[BondTelemetryCoordinator]):
         self._bond = data.hub.bond
         self._attr_unique_id = f"{data.hub.bond_id}_{key}"
         self._attr_device_info = hub_device_info(data.hub)
+
+    async def _async_call[T](self, what: str, call: Awaitable[T]) -> T:
+        """Send a bridge-level API call."""
+        return await async_bond_call(self.entity_id, what, call)
+
+    @callback
+    def _async_patch_telemetry(self, key: str, patch: dict[str, Any]) -> None:
+        """Apply a confirmed write to the telemetry cache without refetching."""
+        data = dict(self.coordinator.data or {})
+        data[key] = {**(data.get(key) or {}), **patch}
+        self.coordinator.async_set_updated_data(data)
