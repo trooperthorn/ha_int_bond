@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from aiohttp.client_exceptions import ClientResponseError
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import BondConfigEntry
@@ -44,23 +42,15 @@ class BondSwitch(BondEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the device on."""
-        await self._bond.action(self._device_id, Action.turn_on())
+        await self._async_action(Action.turn_on())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the device off."""
-        await self._bond.action(self._device_id, Action.turn_off())
+        await self._async_action(Action.turn_off())
 
     async def async_set_power_belief(self, power_state: bool) -> None:
         """Set the believed state to on or off."""
-        try:
-            await self._bond.action(
-                self._device_id, Action.set_power_state_belief(power_state)
-            )
-        except ClientResponseError as ex:
-            raise HomeAssistantError(
-                "The bond API returned an error calling set_power_state_belief for"
-                f" {self.entity_id}.  Code: {ex.status}  Message: {ex.message}"
-            ) from ex
+        await self._async_action(Action.set_power_state_belief(power_state))
 
 
 class BondBpupBroadcastSwitch(BondHubEntity, SwitchEntity):
@@ -88,10 +78,14 @@ class BondBpupBroadcastSwitch(BondHubEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable broadcast."""
-        await self._bond.set_bpup_broadcast(True)
-        await self.coordinator.async_request_refresh()
+        await self._async_set_broadcast(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Disable broadcast."""
-        await self._bond.set_bpup_broadcast(False)
-        await self.coordinator.async_request_refresh()
+        await self._async_set_broadcast(False)
+
+    async def _async_set_broadcast(self, broadcast: bool) -> None:
+        await self._async_call(
+            "set_bpup_broadcast", self._bond.set_bpup_broadcast(broadcast)
+        )
+        self._async_patch_telemetry("bpup", {"broadcast": broadcast})

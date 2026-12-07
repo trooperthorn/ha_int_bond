@@ -142,44 +142,37 @@ class BondCover(BondEntity, CoverEntity):
         degrees = round(
             min_tilt + kwargs[ATTR_TILT_POSITION] * (max_tilt - min_tilt) / 100
         )
-        await self._bond.action(
-            self._device_id, Action(Action.SET_TILT_POSITION, degrees)
-        )
+        await self._async_action(Action(Action.SET_TILT_POSITION, degrees))
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
         """Set the cover position."""
-        await self._bond.action(
-            self._device_id,
-            Action.set_position(_hass_to_bond_position(kwargs[ATTR_POSITION])),
+        await self._async_action(
+            Action.set_position(_hass_to_bond_position(kwargs[ATTR_POSITION]))
         )
 
     async def async_open_cover(self, **kwargs: Any) -> None:
         """Open the cover."""
-        await self._bond.action(
-            self._device_id, Action(self._device.open_action())
-        )
+        await self._async_action(Action(self._device.open_action()))
 
     async def async_close_cover(self, **kwargs: Any) -> None:
         """Close cover."""
-        await self._bond.action(
-            self._device_id, Action(self._device.close_action())
-        )
+        await self._async_action(Action(self._device.close_action()))
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
         """Hold cover."""
-        await self._bond.action(self._device_id, Action.hold())
+        await self._async_action(Action.hold())
 
     async def async_open_cover_tilt(self, **kwargs: Any) -> None:
         """Open the cover tilt."""
-        await self._bond.action(self._device_id, Action.tilt_open())
+        await self._async_action(Action.tilt_open())
 
     async def async_close_cover_tilt(self, **kwargs: Any) -> None:
         """Close the cover tilt."""
-        await self._bond.action(self._device_id, Action.tilt_close())
+        await self._async_action(Action.tilt_close())
 
     async def async_stop_cover_tilt(self, **kwargs: Any) -> None:
         """Stop the cover."""
-        await self._bond.action(self._device_id, Action.hold())
+        await self._async_action(Action.hold())
 
 
 class BondLayerCover(BondEntity, CoverEntity):
@@ -211,20 +204,19 @@ class BondLayerCover(BondEntity, CoverEntity):
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
         """Set the layer position."""
-        await self._bond.action(
-            self._device_id,
+        await self._async_action(
             Action(
                 self._layer.set_action,
                 _hass_to_bond_position(kwargs[ATTR_POSITION]),
-            ),
+            )
         )
 
     async def async_open_cover(self, **kwargs: Any) -> None:
         """Raise the rail."""
         assert self._layer.open_action is not None
-        await self._bond.action(self._device_id, Action(self._layer.open_action))
+        await self._async_action(Action(self._layer.open_action))
 
     async def async_close_cover(self, **kwargs: Any) -> None:
         """Lower the rail."""
         assert self._layer.close_action is not None
-        await self._bond.action(self._device_id, Action(self._layer.close_action))
+        await self._async_action(Action(self._layer.close_action))

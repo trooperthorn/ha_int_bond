@@ -39,13 +39,13 @@ class BPUPSubscriptions:
         """Set the last message time to never."""
         self.last_message_time = -BPUP_ALIVE_TIMEOUT
 
-    def subscribe(self, device_id: str, callback: Callable) -> None:
-        """Subscribe to BPUP updates."""
-        self._callbacks.setdefault(device_id, []).append(callback)
+    def subscribe(self, topic: str, callback: Callable) -> None:
+        """Subscribe to BPUP frames on a topic, e.g. devices/<id>/state."""
+        self._callbacks.setdefault(topic, []).append(callback)
 
-    def unsubscribe(self, device_id: str, callback: Callable) -> None:
-        """Unsubscribe from BPUP updates."""
-        self._callbacks[device_id].remove(callback)
+    def unsubscribe(self, topic: str, callback: Callable) -> None:
+        """Unsubscribe from BPUP frames on a topic."""
+        self._callbacks[topic].remove(callback)
 
     def notify(self, json_msg: dict[str, Any]) -> None:
         """Notify subscribers of an update."""
@@ -60,13 +60,7 @@ class BPUPSubscriptions:
             # Keep-alive acknowledgements carry no topic.
             return
 
-        parts = topic.split("/")
-        if len(parts) < 2:
-            _LOGGER.debug("BPUP frame with unexpected topic: %s", json_msg)
-            return
-        device_id = parts[1]
-
-        for callback in self._callbacks.get(device_id, []):
+        for callback in self._callbacks.get(topic, ()):
             callback(json_msg)
 
 
@@ -106,7 +100,8 @@ class BPUProtocol(asyncio.Protocol):
         """Process incoming state changes."""
         _LOGGER.debug("%s: BPUP message: %s", addr, data)
         try:
-            self.bpup_subscriptions.notify(orjson.loads(data.decode().rstrip("\n")))
+            # orjson takes bytes and ignores the trailing newline.
+            self.bpup_subscriptions.notify(orjson.loads(data))
         except orjson.JSONDecodeError as ex:
             _LOGGER.warning(
                 "%s: Failed to process BPUP message: %s: %s", addr, data, ex
