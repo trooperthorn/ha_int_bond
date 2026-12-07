@@ -12,6 +12,17 @@ push updates until the next interval. The upstream `bond-async` library sends
 every 60 seconds, equal to the timeout, so one lost packet there causes a
 silent gap until the following keep-alive.
 
+## Request concurrency
+
+Each `Bond` client holds one semaphore (`MAX_CONCURRENT_REQUESTS = 6` in
+`bond_async_pro/bond.py`) that every HTTP request acquires: setup, the
+fallback sweep, telemetry, service calls and entity actions. Platforms keep
+`PARALLEL_UPDATES = 0` so Home Assistant does not serialize actions per
+platform; the client-side limit is what protects the bridge when a scene or
+group fans out to many entities at once. The value 6 is carried over from
+the upstream integration's `MAX_REQUESTS`; the exact point at which a bridge
+starts refusing connections is unverified.
+
 ## Action step size on tracked-state and dimmer actions
 
 The `/v2/devices/{id}/actions/{action}` endpoint for `StartIncreasingBrightness`
