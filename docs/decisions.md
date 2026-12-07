@@ -49,3 +49,19 @@ pytest settings from that package's README (`asyncio_default_fixture_loop_scope`
 The harness pin, the core pin and the CI version literal name one version and move
 together. Rejected: staying on core 2026.10 until the old harness caught up, which it will
 not.
+
+## 2026-12-06, the scanner's `device-suggested-area` hit on `entity.py` is a false positive
+
+Core 2026.12 deprecates dict-style use of a `DeviceInfo`, which stops working in 2027.12
+(developer blog 2026-11-19), so `bond_device_info` now sets `suggested_area`, `model`,
+`sw_version` and `hw_version` as attributes. The staleness scanner's
+`device-suggested-area` rule matches any `.suggested_area` and rates it removed, because
+`DeviceEntry.suggested_area` was removed in core 2026.9 (developer blog 2025-08-01). The
+same post says that setting `suggested_area` in a `DeviceInfo` is still supported, and core
+2026.12.0 still declares the field on `DeviceInfo` in
+`homeassistant/helpers/device_registry.py`. The hit is on a `DeviceInfo`, not a
+`DeviceEntry`, so the rule does not apply.
+
+Rejected: passing every value to the `DeviceInfo` constructor to avoid the pattern, because
+a `None` model or version would then clear the value on an existing device, where an unset
+field leaves it unchanged.

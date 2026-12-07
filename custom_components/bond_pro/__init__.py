@@ -96,8 +96,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BondConfigEntry) -> bool
     assert hub.bond_id is not None
     # Same DeviceInfo the hub entities report, so the registry entry is not
     # rewritten with different values once they are added.
-    hub_device_entry = dr.async_get(hass).async_get_or_create(
-        config_entry_id=config_entry_id, **hub_device_info(hub)
+    hub_device_entry = dr.async_get(hass).async_get_or_create_from_info(
+        config_entry_id=config_entry_id, device_info=hub_device_info(hub)
     )
 
     fallback = BondFallbackCoordinator(hass, entry, hub, bpup_subs)
