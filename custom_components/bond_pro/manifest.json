@@ -1,10 +1,20 @@
 {
   "domain": "bond_pro",
   "name": "Bond Pro",
+  "categories": [
+    "climate.fans_ventilation",
+    "buttons_remotes",
+    "blinds_curtains"
+  ],
   "codeowners": [
     "@trooperthorn"
   ],
   "config_flow": true,
+  "connectivity": [
+    "infrared",
+    "network",
+    "rf"
+  ],
   "dependencies": [],
   "dhcp": [
     {
@@ -24,7 +34,7 @@
     "custom_components.bond_pro.bond_async_pro"
   ],
   "requirements": [],
-  "version": "2026.12.06.1",
+  "version": "2026.12.07.1",
   "zeroconf": [
     "_bond._tcp.local."
   ]

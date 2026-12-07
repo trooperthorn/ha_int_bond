@@ -14,6 +14,7 @@ from homeassistant.const import (
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_OFF,
+    STATE_ON,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -26,6 +27,7 @@ from .common import (
     FAN_ID,
     FAN_LIGHT_ID,
     FIREPLACE_ID,
+    SWITCH_ID,
     patch_bond_api,
     setup_bond,
 )
@@ -117,6 +119,32 @@ async def test_bpup_push_updates_state(hass: HomeAssistant) -> None:
     state = hass.states.get(FAN_ENTITY)
     assert state.state == "on"
     assert state.attributes["percentage"] == 66
+
+
+async def test_entity_id_change_applies_in_place(hass: HomeAssistant) -> None:
+    """Renaming an entity keeps its BPUP subscription instead of re-adding it."""
+    entry = await setup_bond(hass)
+    bpup_subs = entry.runtime_data.bpup_subs
+    new_entity_id = "switch.renamed_christmas_tree"
+
+    with patch.object(
+        bpup_subs, "unsubscribe", wraps=bpup_subs.unsubscribe
+    ) as unsubscribe:
+        er.async_get(hass).async_update_entity(
+            SWITCH_ENTITY, new_entity_id=new_entity_id
+        )
+        await hass.async_block_till_done()
+
+    # A remove and re-add would have run async_will_remove_from_hass.
+    unsubscribe.assert_not_called()
+    assert hass.states.get(SWITCH_ENTITY) is None
+    assert hass.states.get(new_entity_id).state == STATE_OFF
+
+    bpup_subs.notify(
+        {"s": 200, "t": f"devices/{SWITCH_ID}/state", "b": {"power": 1}}
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(new_entity_id).state == STATE_ON
 
 
 async def test_light_actions(hass: HomeAssistant) -> None:

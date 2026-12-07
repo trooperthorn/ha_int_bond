@@ -22,13 +22,15 @@ jobs:
           cache: pip
           cache-dependency-path: requirements_test.txt
       # pytest-homeassistant pins the exact core it was released with, so the
-      # harness pin, the core pin and the assert below must all name one version.
+      # harness pin, the core pin and the check below must all name one version.
       - name: Install the test harness
         run: pip install -r requirements_test.txt
       - name: Install the pinned core
         run: pip install -r requirements_core.txt
+      # Fails unless the installed core is the pinned one and Python is at least
+      # 3.14.2, the floor core 2026.12 requires.
       - name: Verify runtime dependency versions
-        run: python -c "from importlib.metadata import version; assert version('homeassistant') == '2026.11.1'"
+        run: python -c "from importlib.metadata import version as v; import sys; sys.exit(v('homeassistant') != '2026.12.0' or sys.version_info < (3, 14, 2))"
       - name: Lint
         run: ruff check custom_components tests scripts
       - name: Run the suite
