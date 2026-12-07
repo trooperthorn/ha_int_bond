@@ -49,3 +49,36 @@ pytest settings from that package's README (`asyncio_default_fixture_loop_scope`
 The harness pin, the core pin and the CI version literal name one version and move
 together. Rejected: staying on core 2026.10 until the old harness caught up, which it will
 not.
+
+## 2026-12-06, optional `DeviceInfo` fields are set as attributes after construction
+
+Core 2026.12 deprecates dict-style use of a `DeviceInfo`, which stops working in 2027.12
+(developer blog 2026-11-19). `bond_device_info` builds the `DeviceInfo` with the fields
+every device has, then sets `suggested_area`, `model`, `sw_version` and `hw_version` as
+attributes only when the hub reports a value for them. A `None` passed to the constructor
+is a value, and the registry writes it over a stored model or version. A field left unset
+stays `Undefined`, the default that `async_update_device` treats as no change (core
+`homeassistant/helpers/device_registry.py`). Setting `suggested_area` on a `DeviceInfo` is
+still supported; only `DeviceEntry.suggested_area` was removed, in 2026.9 (developer blog
+2025-08-01). The scanner's `device-suggested-area` rule was narrowed on 2026-12-06 and no
+longer reports this line.
+
+Rejected: passing every value to the constructor, with `None` where the hub reports
+nothing, because that would clear a model or version an existing device already has.
+
+## 2026-12-06, the HACS action still ignores `brands`
+
+The Marketplace catalog wants the HACS action to pass with no `ignore` (contributors docs,
+`marketplace/guides/catalog.md`). Its `brands` check passes when the integration ships
+`custom_components/bond_pro/brand/icon.png`, which Home Assistant reads since 2026.3, or
+when the domain is listed in `home-assistant/brands`. Neither is true, and the icon is
+artwork for the owner to supply: the docs forbid Home Assistant branded images, and nothing
+in this repository can stand in for one. The ignore stays until a 256 by 256 pixel
+`brand/icon.png` lands, with an optional 512 by 512 `icon@2x.png`.
+
+The `license` ignore on branches other than `main` is gone. That check reads the
+repository's license from the GitHub API, which reports Apache-2.0 whichever branch runs
+it, and the `main` runs already pass it.
+
+Rejected: drawing a placeholder icon, which the Marketplace would show as the face of the
+integration.

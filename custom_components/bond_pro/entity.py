@@ -62,15 +62,15 @@ def bond_device_info(
         configuration_url=f"http://{hub.host}",
     )
     if device.location is not None:
-        device_info["suggested_area"] = device.location
+        device_info.suggested_area = device.location
     if not hub.is_bridge:
         # Smart by Bond: the device IS the hub hardware.
         if hub.model is not None:
-            device_info["model"] = hub.model
+            device_info.model = hub.model
         if hub.fw_ver is not None:
-            device_info["sw_version"] = hub.fw_ver
+            device_info.sw_version = hub.fw_ver
         if hub.mcu_ver is not None:
-            device_info["hw_version"] = hub.mcu_ver
+            device_info.hw_version = hub.mcu_ver
     else:
         model_data = []
         if device.branding_profile:
@@ -78,7 +78,7 @@ def bond_device_info(
         if device.template:
             model_data.append(device.template)
         if model_data:
-            device_info["model"] = " ".join(model_data)
+            device_info.model = " ".join(model_data)
     return device_info
 
 
@@ -195,6 +195,15 @@ class BondEntity(CoordinatorEntity[BondFallbackCoordinator]):
         """Unsubscribe from BPUP data on remove."""
         await super().async_will_remove_from_hass()
         self._bpup_subs.unsubscribe(self._device.topic, self._async_bpup_callback)
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Opt in to in-place entity_id changes.
+
+        The BPUP subscription is keyed on the device topic, not the entity_id,
+        so nothing needs re-keying.
+        """
+        super().async_entity_id_changed(old_entity_id)
 
 
 class BondHubEntity(CoordinatorEntity[BondTelemetryCoordinator]):

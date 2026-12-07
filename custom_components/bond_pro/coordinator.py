@@ -18,9 +18,13 @@ from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from aiohttp import ClientError, ClientResponseError
+from aiohttp import ClientConnectionError, ClientError, ClientResponseError
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailed,
+    UpdateFailedUnreachable,
+)
 from homeassistant.util.async_ import gather_with_limited_concurrency
 
 from .bond_async_pro import Bond, BPUPSubscriptions
@@ -36,6 +40,10 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+# The bridge did not answer. An HTTP error status means it did, so those
+# failures stay UpdateFailed.
+_UNREACHABLE_ERRORS = (ClientConnectionError, TimeoutError, OSError)
 
 
 class BondFallbackCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
@@ -75,12 +83,12 @@ class BondFallbackCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             return_exceptions=True,
         )
         data: dict[str, dict[str, Any]] = {}
-        errors = 0
+        failures: list[Exception] = []
         for device, result in zip(devices, results, strict=True):
             if isinstance(result, Exception):
-                errors += 1
                 if not isinstance(result, (ClientError, TimeoutError, OSError)):
                     raise result
+                failures.append(result)
                 _LOGGER.debug(
                     "Fetching state for %s failed: %s", device.device_id, result
                 )
@@ -88,8 +96,10 @@ class BondFallbackCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             device.state = result
             data[device.device_id] = result
 
-        if devices and errors == len(devices):
-            raise UpdateFailed("Unable to reach the Bond bridge")
+        if devices and len(failures) == len(devices):
+            if all(isinstance(err, _UNREACHABLE_ERRORS) for err in failures):
+                raise UpdateFailedUnreachable("Unable to reach the Bond bridge")
+            raise UpdateFailed("Every device state request to the Bond bridge failed")
 
         self._adjust_interval()
         return data
@@ -174,7 +184,11 @@ class BondTelemetryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and result.status == HTTPStatus.NOT_FOUND
             ):
                 del self._optional[key]
-            elif isinstance(result, (ClientError, TimeoutError, OSError)):
+            elif isinstance(result, _UNREACHABLE_ERRORS):
+                raise UpdateFailedUnreachable(
+                    f"Unable to fetch bridge telemetry: {result}"
+                ) from result
+            elif isinstance(result, ClientError):
                 raise UpdateFailed(
                     f"Unable to fetch bridge telemetry: {result}"
                 ) from result
