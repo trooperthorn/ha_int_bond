@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from typing import Any, cast
 
-import orjson
+from .strict_json import loads as strict_json_loads
 
 BPUP_INIT_PUSH_MESSAGE = b"\n"
 BPUP_PORT = 30007
@@ -100,12 +100,13 @@ class BPUProtocol(asyncio.Protocol):
         """Process incoming state changes."""
         _LOGGER.debug("%s: BPUP message: %s", addr, data)
         try:
-            # orjson takes bytes and ignores the trailing newline.
-            self.bpup_subscriptions.notify(orjson.loads(data))
-        except orjson.JSONDecodeError as ex:
+            message = strict_json_loads(data)
+        except ValueError as ex:
             _LOGGER.warning(
                 "%s: Failed to process BPUP message: %s: %s", addr, data, ex
             )
+            return
+        self.bpup_subscriptions.notify(message)
 
     def error_received(self, exc: Exception | None) -> None:
         """Log errors."""
