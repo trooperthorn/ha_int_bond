@@ -8,7 +8,6 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-import orjson
 from aiohttp import ClientSession, ClientTimeout
 from aiohttp.client_exceptions import (
     ClientConnectorError,
@@ -19,6 +18,7 @@ from aiohttp.client_exceptions import (
 from .action import Action
 from .bond_type import BondType
 from .requestor_uuid import RequestorUUID
+from .strict_json import loads as strict_json_loads
 
 # Requests in flight to one bridge; see docs/protocol.md "Request concurrency".
 MAX_CONCURRENT_REQUESTS = 6
@@ -402,7 +402,7 @@ class Bond:
                 if response.status == 204:
                     # Documented for /v2/sys/upgrade and /v2/sys/backup.
                     return {}
-                return await response.json(loads=orjson.loads)
+                return await response.json(loads=strict_json_loads)
 
         return await self.__call(get, idempotent=True)
 
@@ -421,7 +421,7 @@ class Bond:
                 f"http://{self._host}{path}", **self.__request_kwargs(), json=json
             ) as response:
                 response.raise_for_status()
-                return await response.json(loads=orjson.loads)
+                return await response.json(loads=strict_json_loads)
 
         return await self.__call(post)
 
